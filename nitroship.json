@@ -1,1 +1,1 @@
-{"build": {"framework": "express"}, "compute": {"regions": ["kr-icn"]}}
+{"compute": {"regions": ["kr-icn"], "port": 3000}}

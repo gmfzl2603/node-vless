@@ -4,7 +4,9 @@
  * No npm dependencies; only node: builtins (http, net, crypto).
  *
  * Env:
- *   UUID     (required) — VLESS user UUID. Unset -> exit immediately (fail-closed).
+ *   UUIDS    (preferred) — comma-separated VLESS user UUIDs; any one is accepted.
+ *   UUID     (required if UUIDS unset) — single VLESS user UUID (fallback).
+ *            Neither set -> exit immediately (fail-closed).
  *   PORT     (default 8080) — listen port.
  *   WS_PATH  (default /ray) — the ONLY path that accepts a WebSocket upgrade.
  *
@@ -18,22 +20,31 @@ const crypto = require('node:crypto');
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const WS_PATH = process.env.WS_PATH || '/ray';
-const UUID_RAW = process.env.UUID;
+// Multi-user: UUIDS (comma-separated) takes precedence; falls back to the
+// single UUID. Same convention as the fleet's sing-box entrypoint.
+const UUIDS_RAW = process.env.UUIDS || process.env.UUID;
 
-if (!UUID_RAW) {
-  console.error('FATAL: UUID environment variable is not set — refusing to start (fail-closed).');
+if (!UUIDS_RAW) {
+  console.error('FATAL: neither UUIDS nor UUID environment variable is set — refusing to start (fail-closed).');
   process.exit(1);
 }
 
 function parseUUID(s) {
   const hex = String(s).replace(/-/g, '').toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(hex)) {
-    console.error('FATAL: UUID is not a valid UUID string.');
+    console.error(`FATAL: "${s}" is not a valid UUID string.`);
     process.exit(1);
   }
   return Buffer.from(hex, 'hex');
 }
-const UUID_BUF = parseUUID(UUID_RAW);
+const UUID_BUFS = UUIDS_RAW.split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
+  .map(parseUUID);
+if (!UUID_BUFS.length) {
+  console.error('FATAL: no valid UUIDs configured — refusing to start (fail-closed).');
+  process.exit(1);
+}
 
 /* ------------------------------------------------------------------ *
  * RFC 6455 server-side codec
@@ -164,7 +175,7 @@ function parseVlessHeader(buf) {
   if (buf.length < 1 + 16 + 1) return null;
   if (buf[0] !== 0) throw new Error('bad vless version');
   const uuid = buf.subarray(1, 17);
-  if (!uuid.equals(UUID_BUF)) throw new Error('uuid mismatch');
+  if (!UUID_BUFS.some((b) => uuid.equals(b))) throw new Error('uuid mismatch');
   const addonsLen = buf[17];
   let off = 18 + addonsLen;
   if (buf.length < off + 1 + 2 + 1) return null;
@@ -312,5 +323,5 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`node-vless listening on :${PORT} path ${WS_PATH}`);
+  console.log(`node-vless listening on :${PORT} path ${WS_PATH} users ${UUID_BUFS.length}`);
 });

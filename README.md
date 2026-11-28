@@ -74,3 +74,6 @@ proxying entirely — either makes curl silently bypass the SOCKS proxy and
 fetch the target directly, producing convincing false passes. Use
 `curl --noproxy '' -x socks5h://127.0.0.1:<socks-port> ...` and, when in
 doubt, confirm on the server side that the connection actually arrived.
+
+<!-- Redeploy trigger 2026-11-28: UUID is already set in Remoud; trigger a fresh deployment. -->
+
